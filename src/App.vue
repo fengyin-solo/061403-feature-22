@@ -62,14 +62,26 @@
             :isNight="isNight"
             :gameOver="gameOver"
             :canFire="canMakeFire"
-            :canCraft="wood >= 2 && hide >= 1"
+            :canCraft="canCraftTools"
+            :canHunt="canHunt"
             :huntRate="huntSuccessRate"
             :food="food"
+            :actionQueue="actionQueue"
+            :maxSlots="MAX_DAILY_ACTIONS"
+            :remainingSlots="remainingSlots"
+            :isExecuting="isExecutingQueue"
+            :currentExecutingIndex="currentExecutingIndex"
             @chop="handleChop"
             @hunt="handleHunt"
             @craft="handleCraft"
             @fire="handleFire"
             @eat="handleEat"
+            @removeFromQueue="handleRemoveFromQueue"
+            @moveUp="handleMoveUp"
+            @moveDown="handleMoveDown"
+            @clearQueue="handleClearQueue"
+            @shuffle="handleShuffle"
+            @executeQueue="handleExecuteQueue"
           />
         </div>
       </div>
@@ -93,7 +105,7 @@
 </template>
 
 <script setup>
-import { computed, watch } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { useGame } from './composables/useGame'
 import { useAudio } from './composables/useAudio'
 import Campfire from './components/Campfire.vue'
@@ -121,18 +133,43 @@ const {
   actionLog,
   isDanger,
   canMakeFire,
+  canHunt,
+  canCraftTools,
   huntSuccessRate,
+  MAX_DAILY_ACTIONS,
+  actionQueue,
+  remainingSlots,
+  isExecutingQueue,
   chopWood,
   hunt,
   makeTools,
   makeFire,
   eatFood,
+  removeFromQueue,
+  moveQueueItem,
+  clearQueue,
+  executeQueue,
   saveGame,
   loadGame,
   getSaveSlots,
   deleteSave,
   restartGame
 } = useGame()
+
+const currentExecutingIndex = ref(-1)
+
+watch(isExecutingQueue, async (executing) => {
+  if (executing) {
+    for (let i = 0; i < actionQueue.value.length; i++) {
+      if (!isExecutingQueue.value) break
+      currentExecutingIndex.value = i
+      await new Promise(r => setTimeout(r, 600))
+    }
+    currentExecutingIndex.value = -1
+  } else {
+    currentExecutingIndex.value = -1
+  }
+})
 
 const {
   muted,
@@ -204,6 +241,37 @@ function handleEat() {
   } else {
     playWarning()
   }
+}
+
+function handleRemoveFromQueue(index) {
+  removeFromQueue(index)
+}
+
+function handleMoveUp(index) {
+  if (index > 0) {
+    moveQueueItem(index, index - 1)
+  }
+}
+
+function handleMoveDown(index) {
+  moveQueueItem(index, index + 1)
+}
+
+function handleClearQueue() {
+  clearQueue()
+}
+
+function handleShuffle() {
+  for (let i = actionQueue.value.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    moveQueueItem(i, j)
+  }
+}
+
+async function handleExecuteQueue() {
+  playFire()
+  await executeQueue()
+  playSuccess()
 }
 
 function handleSave(slotName) {
